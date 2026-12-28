@@ -59,6 +59,9 @@
 #include "modules/RepeatScalingModule.h"
 #endif
 #include "modules/TextMessageModule.h"
+#ifdef HAS_DS18B20
+#include "modules/DS18B20ReportModule.h"
+#endif
 #if !MESHTASTIC_EXCLUDE_TRACEROUTE
 #include "modules/TraceRouteModule.h"
 #endif
@@ -205,6 +208,10 @@ void setupModules()
 #endif
 #if !MESHTASTIC_EXCLUDE_TEXTMESSAGE
     textMessageModule = new TextMessageModule();
+#endif
+#if defined(HAS_DS18B20) && defined(__PLAT_RP2040__)
+    if (config.device.role == meshtastic_Config_DeviceConfig_Role_SENSOR)
+        new DS18B20ReportModule();
 #endif
 #if !MESHTASTIC_EXCLUDE_TRACEROUTE
     traceRouteModule = new TraceRouteModule();
