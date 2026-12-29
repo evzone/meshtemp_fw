@@ -14,6 +14,7 @@
 #include <DallasTemperature.h>
 #include <OneWire.h>
 #include <SPI.h>
+#include <hardware/structs/rosc.h>
 #include <hardware/rtc.h>
 #include <hardware/watchdog.h>
 #include <math.h>
@@ -114,6 +115,10 @@ static void sleepAndReboot()
     sleep_goto_sleep_until(&alarm, &onRtc);
     while (!rtcFired)
         delay(1);
+    // A watchdog reboot does not restart the ring oscillator, and the chip boots from it
+    hw_write_masked(&rosc_hw->ctrl, ROSC_CTRL_ENABLE_VALUE_ENABLE << ROSC_CTRL_ENABLE_LSB, ROSC_CTRL_ENABLE_BITS);
+    while (!(rosc_hw->status & ROSC_STATUS_STABLE_BITS))
+        ;
     rp2040.reboot();
 }
 
@@ -161,6 +166,10 @@ void earlyInitVariant()
         return; // full boot with the configuration window
 
     configWindow = false;
+    pinMode(LED_BUILTIN, OUTPUT); // one short flash per wake, for testing
+    digitalWrite(LED_BUILTIN, HIGH);
+    delay(100);
+    digitalWrite(LED_BUILTIN, LOW);
     probe.begin();
     probe.setResolution(12);
     probe.requestTemperatures(); // blocks while converting
@@ -296,6 +305,10 @@ int32_t DS18B20ReportModule::runOnce()
     }
     converting = false;
     const float t = validTemp(probe.getTempCByIndex(0));
+    const float delta = fabsf(t - state.lastTemp);
+    LOG_DEBUG("DS18B20Report: probes=%u temp=%.2f last=%.2f", (unsigned)probe.getDeviceCount(), t, state.lastTemp);
+    if (delta > TEMP_DELTA_C)
+        LOG_INFO("DS18B20Report: threshold exceeded, temp=%.2f last=%.2f delta=%.2f", t, state.lastTemp, delta);
 
     if ((!attempted || millis() - attemptMs >= WAKE_SECS * 1000UL) && reportDue(t, sinceSendS, sinceAttemptS)) {
         send(t);
